@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diagnóstico do Hero</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#1A0F0A; color:#F4EDE2; padding:24px; line-height:1.6; }
+  h1 { font-size:1.4rem; color:#C9A86C; margin:0 0 4px; }
+  .sub { color:rgba(244,237,226,.6); font-size:.85rem; margin-bottom:20px; }
+  .row { display:flex; align-items:flex-start; gap:12px; padding:12px 0; border-bottom:1px solid rgba(244,237,226,.1); }
+  .ic { flex-shrink:0; width:24px; font-size:1.1rem; }
+  .k { font-weight:600; }
+  .v { color:rgba(244,237,226,.7); font-size:.9rem; }
+  .ok { color:#7BC47F; } .bad { color:#E8886B; } .warn { color:#E0B458; }
+  .verdict { margin-top:24px; padding:18px; border-radius:12px; font-size:.95rem; }
+  .verdict.good { background:rgba(123,196,127,.12); border:1px solid rgba(123,196,127,.35); }
+  .verdict.stop { background:rgba(232,136,107,.12); border:1px solid rgba(232,136,107,.35); }
+  code { background:rgba(244,237,226,.1); padding:2px 6px; border-radius:4px; font-size:.85rem; }
+  a.btn { display:inline-block; margin-top:16px; background:#C9A86C; color:#1A0F0A; font-weight:600; padding:14px 28px; border-radius:999px; text-decoration:none; }
+</style>
+</head>
+<body>
+  <h1>Diagnóstico do Hero</h1>
+  <p class="sub">Esta página roda no seu navegador e mostra o que ele está enxergando. Tire um print e me mande.</p>
+  <div id="out"></div>
+  <div id="verdict"></div>
+  <a class="btn" href="/?diag=1">Abrir a landing page (sem cache)</a>
+
+<script>
+const out = document.getElementById('out');
+const rows = [];
+function add(icon, cls, k, v) { rows.push(`<div class="row"><div class="ic ${cls}">${icon}</div><div><div class="k">${k}</div><div class="v">${v}</div></div></div>`); }
+
+// 1. reduced motion — o principal suspeito
+const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+add(rm?'✕':'✓', rm?'bad':'ok', 'prefers-reduced-motion', rm
+  ? 'REDUZIDO → o site desliga TODAS as animações de propósito. Esta é a causa.'
+  : 'Normal → animações permitidas.');
+
+// 2. largura (preloader e molécula dependem disso)
+const w = window.innerWidth;
+add(w>=768?'✓':'ℹ', w>=768?'ok':'warn', 'Largura da janela', `${w}px — ${w>=768?'desktop: molécula 3D + preloader ativos':'mobile: molécula off (esperado), mesh CSS ativo'}`);
+
+// 3. ponteiro (cursor custom + magnético + Lenis)
+const fine = matchMedia('(pointer: fine)').matches && !matchMedia('(hover: none)').matches;
+add(fine?'✓':'ℹ', 'warn', 'Ponteiro fino (mouse)', fine?'Sim → cursor custom, magnético e scroll suave ativos':'Não (touch) → esses efeitos ficam off (esperado no celular)');
+
+// 4. save-data e hardware
+const sd = navigator.connection && navigator.connection.saveData;
+add(sd?'✕':'✓', sd?'bad':'ok', 'Economia de dados', sd?'LIGADA → desativa preloader e molécula':'Desligada');
+const lowEnd = (navigator.hardwareConcurrency||8)<4 || (navigator.deviceMemory||8)<4;
+add(lowEnd?'✕':'✓', lowEnd?'warn':'ok', 'Hardware', `${navigator.hardwareConcurrency||'?'} núcleos, ${navigator.deviceMemory||'?'}GB → ${lowEnd?'considerado fraco: molécula off':'ok'}`);
+
+// 5. sessionStorage (preloader 1a visita)
+const seen = sessionStorage.getItem('lg_seen');
+add('ℹ','warn','Preloader já visto nesta aba', seen?'Sim → não reaparece (normal). Use aba anônima p/ revê-lo':'Não → deve aparecer na próxima carga');
+
+// 6. o servidor está entregando a versão nova?
+fetch('/index.html?bust='+Date.now()).then(r=>r.text()).then(html=>{
+  const hasWords = html.includes('class="wi"');
+  const hasMesh = html.includes('hero-mesh');
+  const hasCanvas = html.includes('id="mol"');
+  add(hasWords?'✓':'✕', hasWords?'ok':'bad', 'Servidor: título por palavra', hasWords?'presente no HTML':'AUSENTE → servidor servindo versão antiga');
+  add(hasMesh?'✓':'✕', hasMesh?'ok':'bad', 'Servidor: mesh mobile', hasMesh?'presente':'ausente');
+  add(hasCanvas?'✓':'✕', hasCanvas?'ok':'bad', 'Servidor: canvas da molécula', hasCanvas?'presente':'ausente');
+  render(rm, hasWords);
+}).catch(e=>{ add('✕','bad','Servidor','Erro ao buscar index.html: '+e.message); render(rm,false); });
+
+function render(rm, serverOk){
+  out.innerHTML = rows.join('');
+  const v = document.getElementById('verdict');
+  if (rm) {
+    v.className='verdict stop';
+    v.innerHTML = '<b>Causa encontrada:</b> o Chrome está em modo movimento reduzido. Feche o Chrome <u>completamente</u> (todas as janelas) e abra de novo — ele precisa reler a configuração do Windows que acabei de ligar. Se persistir, no Chrome: <code>chrome://settings/accessibility</code> e desligue "Reduzir movimento" / verifique extensões.';
+  } else if (!serverOk) {
+    v.className='verdict stop';
+    v.innerHTML = '<b>Servidor servindo versão antiga.</b> Me avise que eu reinicio o servidor.';
+  } else {
+    v.className='verdict good';
+    v.innerHTML = '<b>Tudo liberado ✓</b> As animações estão ativas. Clique no botão acima e observe: o título entra palavra por palavra e a molécula dourada flutua atrás. Se ainda parecer estático, é cache — aperte <code>Ctrl+Shift+R</code> na página.';
+  }
+}
+</script>
+</body>
+</html>
